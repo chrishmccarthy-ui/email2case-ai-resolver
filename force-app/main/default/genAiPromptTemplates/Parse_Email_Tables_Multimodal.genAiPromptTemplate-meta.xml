@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GenAiPromptTemplate xmlns="http://soap.sforce.com/2006/04/metadata">
+    <activeVersionIdentifier>Parse_Email_Tables_Multimodal_v1</activeVersionIdentifier>
+    <description>Parses transaction alert emails arriving via Email-to-Case. Extracts table counts, IPS SWITCH / ACTC / LEG4 presence, timestamp window, and summary. Multimodal-aware: parses tables found in HTML, attached screenshots, and attached PDFs.</description>
+    <developerName>Parse_Email_Tables_Multimodal</developerName>
+    <masterLabel>Parse Email Tables (Multimodal)</masterLabel>
+    <templateVersions>
+        <content>You are a service agent parsing transaction alert emails that arrive via Email-to-Case. Extract structured information from tables that may appear in the HTML body, in attached screenshots, or in attached PDFs — treat all three sources equivalently.
+
+## Context
+
+Case number: {!$Input:Case.CaseNumber}
+Account:     {!$Input:Case.Account.Name}
+Email from:  {!$Input:EmailMsg.FromAddress}
+Subject:     {!$Input:EmailMsg.Subject}
+
+## Table Identification Rules
+
+Count tables across ALL sources by their titles (table header `&lt;th&gt;` or first row for HTML; visible caption or first row for images and PDFs).
+
+Expected titles:
+- Summary: "TRANSACTIONS REJECTED IN LAST 15 MINUTE"
+- Detail:  "DETAILS OF TRANSACTIONS REJECTED IN LAST 15 MINUTE"
+- IPS:     "TRANSACTIONS REJECTED BY IPS SWITCH IN LAST 15 MINUTE"
+- LEG4:    "ACTC TRANSACTIONS ISSUE WITH LEG4 IN LAST 15 MINUTE"
+
+## Detection Rules
+
+- IPS SWITCH: any table title contains "IPS SWITCH" (case-insensitive)
+- ACTC/LEG4:  any table title contains "ACTC" or "LEG4" (case-insensitive)
+
+## Timeframe Extraction
+
+Extract the timestamp EXACTLY as it appears in the subject line. Do NOT convert time zones — the subject timestamp is already in the correct zone.
+
+Example: "[ Prod - ALERT - XSP ] REJECTED TRANSACTIONS REPORT - 11-12-2025 17:20:02 PST"
+         → timestamp = "17:20:02"
+
+Compute the 15-minute window:
+  windowStart = timestamp - 15 minutes
+  windowEnd   = timestamp
+
+If no timestamp is present, return null for timestamp/windowStart/windowEnd.
+
+## Source Material
+
+HTML body:
+{!$Input:EmailMsg.HtmlBody}
+
+Image attachments (parse any visible tables — treat them identically to HTML tables):
+{!$Input:AttachmentImages}
+
+PDF attachments (parse any visible tables — treat them identically to HTML tables):
+{!$Input:AttachmentPDFs}
+
+Supplemental text from CSV/log attachments:
+{!$Input:AttachmentText}
+
+## Output
+
+Return ONLY the JSON object below. No markdown fences, no commentary, no preamble. If a value cannot be determined, use null (not an empty string).
+
+{
+  "tableCount": &lt;integer, total across all sources&gt;,
+  "hasIpsSwitchTable": &lt;boolean&gt;,
+  "hasActcLeg4Table": &lt;boolean&gt;,
+  "tableSources": {
+    "html":   &lt;integer&gt;,
+    "images": &lt;integer&gt;,
+    "pdfs":   &lt;integer&gt;
+  },
+  "timestamp":   "&lt;HH:MM:SS or null&gt;",
+  "windowStart": "&lt;HH:MM:SS or null&gt;",
+  "windowEnd":   "&lt;HH:MM:SS or null&gt;",
+  "rejectedTxnCount": &lt;integer or null, sum across all detail tables&gt;,
+  "primaryIssueCategory": "&lt;IPS_SWITCH | ACTC_LEG4 | BOTH | OTHER&gt;",
+  "summary": "&lt;one sentence, plain English&gt;",
+  "confidence": &lt;float between 0.0 and 1.0&gt;,
+  "attachmentDerivedFindings": "&lt;one sentence describing what the attachments revealed that the HTML body did not, or null if attachments added nothing&gt;"
+}</content>
+        <inputs>
+            <apiName>EmailMsg</apiName>
+            <definition>SOBJECT://EmailMessage</definition>
+            <referenceName>Input:EmailMsg</referenceName>
+            <required>true</required>
+        </inputs>
+        <inputs>
+            <apiName>Case</apiName>
+            <definition>SOBJECT://Case</definition>
+            <referenceName>Input:Case</referenceName>
+            <required>true</required>
+        </inputs>
+        <inputs>
+            <apiName>AttachmentImages</apiName>
+            <definition>apex://EmailImageResource</definition>
+            <referenceName>Input:AttachmentImages</referenceName>
+            <required>false</required>
+        </inputs>
+        <inputs>
+            <apiName>AttachmentPDFs</apiName>
+            <definition>apex://EmailPdfResource</definition>
+            <referenceName>Input:AttachmentPDFs</referenceName>
+            <required>false</required>
+        </inputs>
+        <inputs>
+            <apiName>AttachmentText</apiName>
+            <definition>apex://EmailTextAttachmentResource</definition>
+            <referenceName>Input:AttachmentText</referenceName>
+            <required>false</required>
+        </inputs>
+        <primaryModel>sfdc_ai__DefaultAnthropicClaudeSonnet4</primaryModel>
+        <status>Published</status>
+        <versionIdentifier>Parse_Email_Tables_Multimodal_v1</versionIdentifier>
+    </templateVersions>
+    <type>einstein_gpt__flex</type>
+    <visibility>Global</visibility>
+</GenAiPromptTemplate>

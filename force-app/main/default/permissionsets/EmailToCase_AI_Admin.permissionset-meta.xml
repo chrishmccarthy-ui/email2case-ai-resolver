@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <label>Email-to-Case AI Admin</label>
+    <description>Grants access to the email-to-case AI resolver fields, classes, and credentials.</description>
+    <hasActivationRequired>false</hasActivationRequired>
+    <license>Salesforce</license>
+
+    <classAccesses><apexClass>EmailAttachmentExtractor</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>EmailImageResource</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>EmailPdfResource</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>EmailTextAttachmentResource</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>EmailParseResultExtractor</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>CompleteCaseMilestone</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>MirrorEmailAttachmentsToCase</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>MultimodalParseQueueable</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>EnqueueMultimodalParse</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>CsvChunkedReader</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>EnqueueCsvChunkedRead</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>SearchKnowledgeForCase</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>AttachKnowledgeToCase</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>SendCaseReply</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>AiDraftReviewerController</apexClass><enabled>true</enabled></classAccesses>
+
+    <fieldPermissions><field>Case.AI_Summary__c</field><editable>true</editable><readable>true</readable></fieldPermissions>
+    <fieldPermissions><field>Case.AI_Issue_Category__c</field><editable>true</editable><readable>true</readable></fieldPermissions>
+    <fieldPermissions><field>Case.AI_Rejected_Txn_Count__c</field><editable>true</editable><readable>true</readable></fieldPermissions>
+    <fieldPermissions><field>Case.AI_Window_Start__c</field><editable>true</editable><readable>true</readable></fieldPermissions>
+    <fieldPermissions><field>Case.AI_Window_End__c</field><editable>true</editable><readable>true</readable></fieldPermissions>
+    <fieldPermissions><field>Case.AI_Auto_Resolved__c</field><editable>true</editable><readable>true</readable></fieldPermissions>
+    <fieldPermissions><field>Case.AI_Parse_Status__c</field><editable>true</editable><readable>true</readable></fieldPermissions>
+    <fieldPermissions><field>Case.AI_Parse_Result__c</field><editable>true</editable><readable>true</readable></fieldPermissions>
+    <fieldPermissions><field>Case.AI_Parse_Error__c</field><editable>true</editable><readable>true</readable></fieldPermissions>
+    <fieldPermissions><field>Case.AI_CSV_Status__c</field><editable>true</editable><readable>true</readable></fieldPermissions>
+    <fieldPermissions><field>Case.AI_CSV_Match_Count__c</field><editable>true</editable><readable>true</readable></fieldPermissions>
+    <fieldPermissions><field>Case.AI_CSV_Error__c</field><editable>true</editable><readable>true</readable></fieldPermissions>
+    <fieldPermissions><field>Case.AI_Filtered_CSV__c</field><editable>true</editable><readable>true</readable></fieldPermissions>
+
+    <externalCredentialPrincipalAccesses>
+        <externalCredentialPrincipal>Anthropic_Cred-Anthropic_Principal</externalCredentialPrincipal>
+        <enabled>true</enabled>
+    </externalCredentialPrincipalAccesses>
+    <externalCredentialPrincipalAccesses>
+        <externalCredentialPrincipal>SelfOrg_Cred-SelfOrg_Principal</externalCredentialPrincipal>
+        <enabled>true</enabled>
+    </externalCredentialPrincipalAccesses>
+</PermissionSet>

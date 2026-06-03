@@ -1,0 +1,94 @@
+<template>
+    <lightning-card title="AI Draft Reply Review" icon-name="standard:einstein_chat">
+        <div slot="actions">
+            <template lwc:if={data.confidence}>
+                <lightning-badge label={confidenceLabel} class={confidenceClass}></lightning-badge>
+            </template>
+        </div>
+
+        <template lwc:if={isLoading}>
+            <div class="slds-p-around_medium">
+                <lightning-spinner alternative-text="Loading draft" size="small"></lightning-spinner>
+            </div>
+        </template>
+
+        <template lwc:if={isReady}>
+            <div class="slds-p-horizontal_medium slds-p-bottom_medium">
+
+                <!-- AI extracted summary -->
+                <div class="slds-box slds-box_x-small slds-m-bottom_small slds-theme_shade">
+                    <p class="slds-text-title_caps slds-text-color_weak slds-m-bottom_x-small">
+                        AI Summary · Case {data.caseNumber}
+                    </p>
+                    <p class="slds-text-body_regular">{data.aiSummary}</p>
+                    <template lwc:if={data.issueCategory}>
+                        <p class="slds-text-body_small slds-m-top_x-small">
+                            <strong>Category:</strong> {data.issueCategory}
+                            <template lwc:if={data.rejectedTxnCount}>
+                                · <strong>Rejected:</strong> {data.rejectedTxnCount}
+                            </template>
+                        </p>
+                    </template>
+                </div>
+
+                <!-- Knowledge article -->
+                <template lwc:if={data.knowledgeTitle}>
+                    <div class="slds-m-bottom_small">
+                        <p class="slds-text-title_caps slds-text-color_weak">Grounding Article</p>
+                        <a href={knowledgeArticleUrl} target="_blank" rel="noopener">
+                            <lightning-icon icon-name="utility:knowledge_base" size="x-small"
+                                class="slds-m-right_x-small"></lightning-icon>
+                            {data.knowledgeTitle}
+                        </a>
+                    </div>
+                </template>
+
+                <!-- Original email snippet -->
+                <template lwc:if={data.originalEmailSubject}>
+                    <details class="slds-m-bottom_small">
+                        <summary class="slds-text-body_small slds-text-color_weak">
+                            Original email · {data.originalEmailFrom}
+                        </summary>
+                        <div class="slds-box slds-box_x-small slds-m-top_x-small">
+                            <p class="slds-text-body_small"><strong>Subject:</strong> {data.originalEmailSubject}</p>
+                            <pre class="snippet">{data.originalEmailSnippet}</pre>
+                        </div>
+                    </details>
+                </template>
+
+                <!-- Reply fields -->
+                <lightning-input label="To" value={draft.toAddress} onchange={handleToChange}
+                    class="slds-m-bottom_x-small"></lightning-input>
+
+                <lightning-input label="Subject" value={draft.subject} onchange={handleSubjectChange}
+                    class="slds-m-bottom_x-small"></lightning-input>
+
+                <lightning-textarea label="Draft Reply (editable)" value={draft.body}
+                    onchange={handleBodyChange} rows="12"
+                    placeholder="Click Generate Draft to have the AI write the first version, then edit as needed."
+                    class="slds-m-bottom_small"></lightning-textarea>
+
+                <!-- Errors -->
+                <template lwc:if={errorMessage}>
+                    <div class="slds-text-color_destructive slds-m-bottom_small">
+                        {errorMessage}
+                    </div>
+                </template>
+
+                <!-- Actions -->
+                <div class="slds-grid slds-grid_align-spread">
+                    <lightning-button label="Cancel" onclick={handleCancel}
+                        variant="neutral"></lightning-button>
+                    <div>
+                        <lightning-button label={generateButtonLabel} onclick={handleGenerate}
+                            variant="brand-outline" class="slds-m-right_x-small"
+                            disabled={isGenerating}></lightning-button>
+                        <lightning-button label="Send Reply" onclick={handleSend}
+                            variant="brand" disabled={cannotSend}></lightning-button>
+                    </div>
+                </div>
+
+            </div>
+        </template>
+    </lightning-card>
+</template>

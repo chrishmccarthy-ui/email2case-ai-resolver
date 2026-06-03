@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>62.0</apiVersion>
+    <description>Triggers on incoming EmailMessage. Extracts attachments, routes to multimodal prompt if needed, parses JSON, and stamps the Case. A second flow (Email_To_Case_AI_Resolver_Stage2) takes over when AI_Parse_Status__c flips to Complete.</description>
+    <environments>Default</environments>
+    <interviewLabel>Email-to-Case AI Resolver Stage 1 {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Email-to-Case AI Resolver - Stage 1 (Intake)</label>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value><stringValue>LightningFlowBuilder</stringValue></value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>CanvasMode</name>
+        <value><stringValue>AUTO_LAYOUT_CANVAS</stringValue></value>
+    </processMetadataValues>
+    <processType>AutoLaunchedFlow</processType>
+    <recordTriggerType>Create</recordTriggerType>
+    <runInMode>SystemModeWithSharing</runInMode>
+    <start>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Get_Parent_Case</targetReference>
+        </connector>
+        <filterFormula>{!$Record.Incoming} = TRUE</filterFormula>
+        <object>EmailMessage</object>
+        <recordTriggerType>Create</recordTriggerType>
+        <triggerType>RecordAfterSave</triggerType>
+    </start>
+    <status>Draft</status>
+
+    <recordLookups>
+        <name>Get_Parent_Case</name>
+        <label>Get Parent Case</label>
+        <locationX>176</locationX>
+        <locationY>134</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Extract_Attachments</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>$Record.ParentId</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>Case</object>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+
+    <actionCalls>
+        <name>Extract_Attachments</name>
+        <label>Extract Attachments</label>
+        <locationX>176</locationX>
+        <locationY>242</locationY>
+        <actionName>EmailAttachmentExtractor</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>Has_Multimodal_Attachments</targetReference>
+        </connector>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>emailMessageId</name>
+            <value>
+                <elementReference>$Record.Id</elementReference>
+            </value>
+        </inputParameters>
+        <nameSegment>EmailAttachmentExtractor</nameSegment>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </actionCalls>
+
+    <decisions>
+        <name>Has_Multimodal_Attachments</name>
+        <label>Has Multimodal Attachments?</label>
+        <locationX>176</locationX>
+        <locationY>350</locationY>
+        <defaultConnectorLabel>No — Sync Path</defaultConnectorLabel>
+        <rules>
+            <name>Yes_Multimodal</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Extract_Attachments.requiresMultimodal</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <booleanValue>true</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Enqueue_Multimodal</targetReference>
+            </connector>
+            <label>Yes - Async Path</label>
+        </rules>
+    </decisions>
+
+    <actionCalls>
+        <name>Enqueue_Multimodal</name>
+        <label>Enqueue Multimodal Parse</label>
+        <locationX>50</locationX>
+        <locationY>458</locationY>
+        <actionName>EnqueueMultimodalParse</actionName>
+        <actionType>apex</actionType>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>caseId</name>
+            <value><elementReference>Get_Parent_Case.Id</elementReference></value>
+        </inputParameters>
+        <inputParameters>
+            <name>emailMessageId</name>
+            <value><elementReference>$Record.Id</elementReference></value>
+        </inputParameters>
+        <inputParameters>
+            <name>imageVersionIds</name>
+            <value><elementReference>Extract_Attachments.imageVersionIds</elementReference></value>
+        </inputParameters>
+        <inputParameters>
+            <name>pdfVersionIds</name>
+            <value><elementReference>Extract_Attachments.pdfVersionIds</elementReference></value>
+        </inputParameters>
+        <inputParameters>
+            <name>htmlBody</name>
+            <value><elementReference>$Record.HtmlBody</elementReference></value>
+        </inputParameters>
+        <inputParameters>
+            <name>supplementalText</name>
+            <value><elementReference>Extract_Attachments.extractedText</elementReference></value>
+        </inputParameters>
+        <nameSegment>EnqueueMultimodalParse</nameSegment>
+    </actionCalls>
+</Flow>

@@ -1,0 +1,358 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>62.0</apiVersion>
+    <description>Stage 2 of the Email-to-Case AI Resolver. Triggers when AI_Parse_Status__c flips to Complete. Parses the JSON, updates Case fields, searches Knowledge, attaches the top article, drafts a customer reply, and either auto-sends (if confidence >= 0.85) or leaves the draft for human review.</description>
+    <environments>Default</environments>
+    <interviewLabel>Email-to-Case AI Resolver Stage 2 {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Email-to-Case AI Resolver - Stage 2 (Resolve)</label>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value><stringValue>LightningFlowBuilder</stringValue></value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>CanvasMode</name>
+        <value><stringValue>AUTO_LAYOUT_CANVAS</stringValue></value>
+    </processMetadataValues>
+    <processType>AutoLaunchedFlow</processType>
+    <recordTriggerType>Update</recordTriggerType>
+    <runInMode>SystemModeWithSharing</runInMode>
+
+    <start>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Parse_JSON</targetReference>
+        </connector>
+        <filterFormula>AND(
+            {!$Record.AI_Parse_Status__c} = "Complete",
+            ISCHANGED({!$Record.AI_Parse_Status__c}),
+            NOT(ISBLANK({!$Record.AI_Parse_Result__c}))
+        )</filterFormula>
+        <object>Case</object>
+        <recordTriggerType>Update</recordTriggerType>
+        <triggerType>RecordAfterSave</triggerType>
+    </start>
+    <status>Draft</status>
+
+    <!-- 1. Parse the JSON returned by the prompt template -->
+    <actionCalls>
+        <name>Parse_JSON</name>
+        <label>Parse JSON</label>
+        <locationX>176</locationX>
+        <locationY>134</locationY>
+        <actionName>EmailParseResultExtractor</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>Update_Case_Fields</targetReference>
+        </connector>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>jsonResponse</name>
+            <value><elementReference>$Record.AI_Parse_Result__c</elementReference></value>
+        </inputParameters>
+        <nameSegment>EmailParseResultExtractor</nameSegment>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </actionCalls>
+
+    <!-- 2. Update Case with typed AI fields -->
+    <recordUpdates>
+        <name>Update_Case_Fields</name>
+        <label>Update Case Fields</label>
+        <locationX>176</locationX>
+        <locationY>242</locationY>
+        <connector>
+            <targetReference>Search_Knowledge</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value><elementReference>$Record.Id</elementReference></value>
+        </filters>
+        <inputAssignments>
+            <field>AI_Summary__c</field>
+            <value><elementReference>Parse_JSON.summary</elementReference></value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>AI_Issue_Category__c</field>
+            <value><elementReference>Parse_JSON.primaryIssueCategory</elementReference></value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>AI_Rejected_Txn_Count__c</field>
+            <value><elementReference>Parse_JSON.rejectedTxnCount</elementReference></value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>AI_Window_Start__c</field>
+            <value><elementReference>Parse_JSON.windowStart</elementReference></value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>AI_Window_End__c</field>
+            <value><elementReference>Parse_JSON.windowEnd</elementReference></value>
+        </inputAssignments>
+        <object>Case</object>
+    </recordUpdates>
+
+    <!-- 3. Search Knowledge -->
+    <actionCalls>
+        <name>Search_Knowledge</name>
+        <label>Search Knowledge</label>
+        <locationX>176</locationX>
+        <locationY>350</locationY>
+        <actionName>SearchKnowledgeForCase</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>Was_Article_Found</targetReference>
+        </connector>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>caseId</name>
+            <value><elementReference>$Record.Id</elementReference></value>
+        </inputParameters>
+        <nameSegment>SearchKnowledgeForCase</nameSegment>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </actionCalls>
+
+    <decisions>
+        <name>Was_Article_Found</name>
+        <label>Was Article Found?</label>
+        <locationX>176</locationX>
+        <locationY>458</locationY>
+        <defaultConnectorLabel>No</defaultConnectorLabel>
+        <defaultConnector>
+            <targetReference>Mark_For_Human_Review</targetReference>
+        </defaultConnector>
+        <rules>
+            <name>Yes_Found</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Search_Knowledge.found</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue><booleanValue>true</booleanValue></rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Attach_Article</targetReference>
+            </connector>
+            <label>Yes</label>
+        </rules>
+    </decisions>
+
+    <!-- 4. Attach article to Case -->
+    <actionCalls>
+        <name>Attach_Article</name>
+        <label>Attach Article</label>
+        <locationX>50</locationX>
+        <locationY>566</locationY>
+        <actionName>AttachKnowledgeToCase</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>Get_Original_Email</targetReference>
+        </connector>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>caseId</name>
+            <value><elementReference>$Record.Id</elementReference></value>
+        </inputParameters>
+        <inputParameters>
+            <name>knowledgeArticleId</name>
+            <value><elementReference>Search_Knowledge.knowledgeArticleId</elementReference></value>
+        </inputParameters>
+        <nameSegment>AttachKnowledgeToCase</nameSegment>
+    </actionCalls>
+
+    <!-- 5. Get the original incoming email for the reply context -->
+    <recordLookups>
+        <name>Get_Original_Email</name>
+        <label>Get Original Email</label>
+        <locationX>50</locationX>
+        <locationY>674</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Get_Article_For_Prompt</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>ParentId</field>
+            <operator>EqualTo</operator>
+            <value><elementReference>$Record.Id</elementReference></value>
+        </filters>
+        <filters>
+            <field>Incoming</field>
+            <operator>EqualTo</operator>
+            <value><booleanValue>true</booleanValue></value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>EmailMessage</object>
+        <sortField>MessageDate</sortField>
+        <sortOrder>Desc</sortOrder>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+
+    <!-- 6. Get article with body for the draft prompt -->
+    <recordLookups>
+        <name>Get_Article_For_Prompt</name>
+        <label>Get Article For Prompt</label>
+        <locationX>50</locationX>
+        <locationY>782</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Check_Confidence</targetReference>
+        </connector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value><elementReference>Search_Knowledge.articleVersionId</elementReference></value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>Knowledge__kav</object>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </recordLookups>
+
+    <!-- 7. Confidence gate — auto-send vs human review -->
+    <decisions>
+        <name>Check_Confidence</name>
+        <label>Check Confidence</label>
+        <locationX>50</locationX>
+        <locationY>890</locationY>
+        <defaultConnectorLabel>Low Confidence</defaultConnectorLabel>
+        <defaultConnector>
+            <targetReference>Queue_For_Human_Review</targetReference>
+        </defaultConnector>
+        <rules>
+            <name>High_Confidence</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>Parse_JSON.confidence</leftValueReference>
+                <operator>GreaterThanOrEqualTo</operator>
+                <rightValue><numberValue>0.85</numberValue></rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Generate_Reply</targetReference>
+            </connector>
+            <label>Auto-Send Threshold Met</label>
+        </rules>
+    </decisions>
+
+    <!-- 8a. High-confidence path: generate reply via prompt template -->
+    <actionCalls>
+        <name>Generate_Reply</name>
+        <label>Generate Reply</label>
+        <locationX>0</locationX>
+        <locationY>998</locationY>
+        <actionName>generateMessageForPromptTemplate</actionName>
+        <actionType>generatePromptResponse</actionType>
+        <connector>
+            <targetReference>Send_Reply</targetReference>
+        </connector>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>promptTemplateApiName</name>
+            <value><stringValue>Draft_Customer_Reply</stringValue></value>
+        </inputParameters>
+        <inputParameters>
+            <name>Case</name>
+            <value><elementReference>$Record</elementReference></value>
+        </inputParameters>
+        <inputParameters>
+            <name>Article</name>
+            <value><elementReference>Get_Article_For_Prompt</elementReference></value>
+        </inputParameters>
+        <inputParameters>
+            <name>EmailMsg</name>
+            <value><elementReference>Get_Original_Email</elementReference></value>
+        </inputParameters>
+        <nameSegment>generateMessageForPromptTemplate</nameSegment>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </actionCalls>
+
+    <!-- 9. Send the reply -->
+    <actionCalls>
+        <name>Send_Reply</name>
+        <label>Send Reply</label>
+        <locationX>0</locationX>
+        <locationY>1106</locationY>
+        <actionName>SendCaseReply</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>Complete_Milestone</targetReference>
+        </connector>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>caseId</name>
+            <value><elementReference>$Record.Id</elementReference></value>
+        </inputParameters>
+        <inputParameters>
+            <name>toAddress</name>
+            <value><elementReference>Get_Original_Email.FromAddress</elementReference></value>
+        </inputParameters>
+        <inputParameters>
+            <name>subject</name>
+            <value>
+                <stringValue>Re: </stringValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>htmlBody</name>
+            <value><elementReference>Generate_Reply.promptResponse</elementReference></value>
+        </inputParameters>
+        <inputParameters>
+            <name>replyToEmailMessageId</name>
+            <value><elementReference>Get_Original_Email.Id</elementReference></value>
+        </inputParameters>
+        <nameSegment>SendCaseReply</nameSegment>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </actionCalls>
+
+    <!-- 10. Complete milestone after successful send -->
+    <actionCalls>
+        <name>Complete_Milestone</name>
+        <label>Complete Milestone</label>
+        <locationX>0</locationX>
+        <locationY>1214</locationY>
+        <actionName>CompleteCaseMilestone</actionName>
+        <actionType>apex</actionType>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>caseId</name>
+            <value><elementReference>$Record.Id</elementReference></value>
+        </inputParameters>
+        <nameSegment>CompleteCaseMilestone</nameSegment>
+    </actionCalls>
+
+    <!-- 8b. Low confidence path -->
+    <recordUpdates>
+        <name>Queue_For_Human_Review</name>
+        <label>Queue For Human Review</label>
+        <locationX>100</locationX>
+        <locationY>998</locationY>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value><elementReference>$Record.Id</elementReference></value>
+        </filters>
+        <inputAssignments>
+            <field>Status</field>
+            <value><stringValue>In Progress</stringValue></value>
+        </inputAssignments>
+        <object>Case</object>
+    </recordUpdates>
+
+    <recordUpdates>
+        <name>Mark_For_Human_Review</name>
+        <label>Mark For Human Review (No Article)</label>
+        <locationX>300</locationX>
+        <locationY>566</locationY>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value><elementReference>$Record.Id</elementReference></value>
+        </filters>
+        <inputAssignments>
+            <field>Status</field>
+            <value><stringValue>In Progress</stringValue></value>
+        </inputAssignments>
+        <object>Case</object>
+    </recordUpdates>
+</Flow>
